@@ -13,6 +13,7 @@ A simple and minimalistic Nuxt 4 application for tracking daily expenses like a 
 - 📈 **Analytics** - Monthly spending insights and daily budget calculations
 - 🔍 **Search & Filter** - Find expenses by name or category
 - 📱 **Responsive Design** - Works on desktop and mobile
+- 🤖 **Claude (MCP)** - Let Claude read, add, edit and recategorise your expenses. It cannot delete anything
 
 ## Tech Stack
 
@@ -96,12 +97,14 @@ spendy/
 │   ├── ExpenseForm.vue
 │   └── ExpenseList.vue
 ├── composables/          # Vue composables
+│   ├── useApiTokens.ts
 │   ├── useAuth.ts
 │   └── useFirestore.ts
 ├── layouts/default.vue   # Shared navbar/footer with the account menu
 ├── pages/index.vue       # Welcome screen and dashboard
 ├── plugins/              # Nuxt plugins
 │   └── firebase.client.ts
+├── server/               # MCP endpoint (/mcp) and token API (/api/tokens)
 ├── types/                # TypeScript types
 │   └── index.ts
 ├── app.config.ts         # Design-system settings (site.appId)
@@ -131,6 +134,26 @@ spendy/
 - Daily budget calculations
 - Remaining balance tracking
 - Expense history with search and filtering
+
+## Using Spendy from Claude (MCP)
+
+Spendy serves an [MCP](https://modelcontextprotocol.io) endpoint at `/mcp`.
+
+1. In Spendy, open the **Claude** tab, name a token and click **Create token**.
+2. Copy the command it shows and run it in a terminal:
+   ```bash
+   claude mcp add --transport http spendy https://<your-domain>/mcp --header "Authorization: Bearer <token>"
+   ```
+3. Ask Claude things like "move my travel expenses out of Entertainment into a new Travel category".
+
+Tools: `list_categories`, `search_expenses`, `get_spending_summary`, `get_wallet`,
+`create_category`, `update_category`, `move_expenses`, `create_expense`,
+`update_expense`. There is no delete tool. Writes return the previous values,
+so Claude can undo a change.
+
+Tokens are stored as SHA-256 hashes. Revoke one from the Claude tab and Claude
+loses access straight away. The server needs `FIREBASE_SERVICE_ACCOUNT` (see
+`env.example`).
 
 ## Development
 
