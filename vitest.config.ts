@@ -39,7 +39,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      include: ['components/**', 'composables/**', 'constants/**', 'plugins/**']
+      include: ['components/**', 'composables/**', 'constants/**', 'plugins/**', 'server/**']
     }
   }
 })

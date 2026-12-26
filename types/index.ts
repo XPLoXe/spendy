@@ -42,3 +42,16 @@ export interface MonthlyStats {
   averageDailySpending: number
   remainingBudget: number
 }
+
+// A personal access token for the MCP endpoint, as the token API lists it.
+export interface ApiToken {
+  id: string
+  name: string
+  createdAt: string
+  lastUsedAt: string | null
+}
+
+// Returned once, on creation: the only time the token itself is visible.
+export interface NewApiToken extends ApiToken {
+  token: string
+}

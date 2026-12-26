@@ -23,6 +23,17 @@
           Set your balance, categorize expenses, and monitor your spending.
         </p>
         <AuthButton />
+        <UButton
+          v-if="testLoginEnabled"
+          class="tester-button"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-flask-conical"
+          :disabled="signingIn"
+          @click="signInAsTester"
+        >
+          Login as tester
+        </UButton>
       </div>
     </div>
 
@@ -43,7 +54,14 @@
 </template>
 
 <script setup lang="ts">
-const { user, loading } = useAuth()
+import { isTestLoginEnabled } from '~/utils/testLogin'
+
+const { user, loading, signingIn, signInAsTester } = useAuth()
+
+// Decided on the server, where the environment is known, and sent to the
+// browser as a plain true or false.
+const testLoginEnabled = useState('test-login-enabled', () =>
+  import.meta.server ? isTestLoginEnabled(process.env, !!import.meta.dev) : false)
 </script>
 
 <style scoped>
@@ -67,6 +85,10 @@ const { user, loading } = useAuth()
 
 .welcome-description {
   @apply text-toned mb-8;
+}
+
+.tester-button {
+  @apply mt-3;
 }
 
 .dashboard {
