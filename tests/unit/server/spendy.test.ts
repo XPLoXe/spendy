@@ -294,6 +294,64 @@ describe('expenses', () => {
   })
 })
 
+describe('undoing changes', () => {
+  it('restores an expense\'s exact date from the value it returned', async () => {
+    const fake = seed()
+
+    const { before } = await updateExpense(fake.db, 'u1', 'e2', { date: '2026-11-06' })
+    const undone = await updateExpense(fake.db, 'u1', 'e2', { date: before.date })
+
+    expect(undone.after.date).toBe('2026-11-05T20:00:00.000Z')
+    expect(fake.doc('expenses', 'e2')!.createdAt).toEqual(new Date('2026-11-05T20:00:00Z'))
+  })
+
+  it('refuses a date-time that is impossible or has no time zone', async () => {
+    const { db } = seed()
+
+    for (const date of ['2026-02-30T10:00:00Z', '2026-11-05T25:00:00Z', '2026-11-05T10:00:00']) {
+      await rejects(updateExpense(db, 'u1', 'e2', { date }), /is not a valid/)
+    }
+  })
+
+  it('flags expenses that leave a deleted category', async () => {
+    const orphan = { amount: 5, description: 'Old', categoryId: 'gone', categoryName: 'Gone', userId: 'u1', createdAt: ts('2026-11-01T10:00:00Z') }
+    const fake = createFakeFirestore({
+      categories: { food: { name: 'Food', color: CATEGORY_PALETTE.green, userId: 'u1' }, fun: { name: 'Fun', color: CATEGORY_PALETTE.violet, userId: 'u1' } },
+      expenses: { o1: orphan, o2: orphan, e1: { ...orphan, categoryId: 'fun', categoryName: 'Fun' } }
+    })
+
+    const { moved } = await moveExpenses(fake.db, 'u1', ['o1', 'e1'], 'food')
+    const updated = await updateExpense(fake.db, 'u1', 'o2', { categoryId: 'food' })
+
+    expect(moved[0]).toMatchObject({ id: 'o1', fromCategoryDeleted: true })
+    expect(moved[1]).not.toHaveProperty('fromCategoryDeleted')
+    expect(updated.before).toMatchObject({ categoryId: 'gone', categoryDeleted: true })
+  })
+})
+
+describe('categories without a colour', () => {
+  const colourless = () => createFakeFirestore({
+    categories: { old: { name: 'Old', userId: 'u1' }, food: { name: 'Food', color: CATEGORY_PALETTE.green, userId: 'u1' } },
+    expenses: {
+      a: { amount: 5, description: 'A', categoryId: 'old', categoryName: 'Old', userId: 'u1', createdAt: ts('2026-11-01T10:00:00Z') },
+      b: { amount: 6, description: 'B', categoryId: 'food', categoryName: 'Food', userId: 'u1', createdAt: ts('2026-11-02T10:00:00Z') },
+      c: { amount: 7, description: 'C', categoryId: 'food', categoryName: 'Food', userId: 'u1', createdAt: ts('2026-11-03T10:00:00Z') }
+    }
+  })
+
+  it('can be renamed and can receive expenses, using the default colour', async () => {
+    const fake = colourless()
+
+    await updateCategory(fake.db, 'u1', 'old', { name: 'Older' })
+    await moveExpenses(fake.db, 'u1', ['b'], 'old')
+    await updateExpense(fake.db, 'u1', 'c', { categoryId: 'old' })
+
+    for (const id of ['a', 'b', 'c']) {
+      expect(fake.doc('expenses', id)).toMatchObject({ categoryName: 'Older', categoryColor: CATEGORY_PALETTE.blue })
+    }
+  })
+})
+
 describe('dayToDate', () => {
   it('rejects days that do not exist', () => {
     expect(() => dayToDate('2026-02-29')).toThrow(SpendyError)

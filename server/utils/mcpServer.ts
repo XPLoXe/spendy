@@ -21,7 +21,8 @@ const INSTRUCTIONS = `Spendy is a personal expense tracker. Each expense has an 
 
 - Expenses have no tags or labels. To find expenses of a kind (for example travel), search and read the descriptions.
 - Before changing more than a few expenses, show the user what will change and wait for their go-ahead.
-- Nothing can be deleted through this server. Every write returns the previous values, so a mistake can be undone by writing them back.
+- Nothing can be deleted through this server. Updates and moves return the previous values, so a mistake can be undone by writing them back. To undo a date change, pass the previous date exactly as returned.
+- An expense may belong to a category that has since been deleted (its categoryId is missing from list_categories). It cannot be moved back there, so warn the user before moving it. Results flag these with fromCategoryDeleted or categoryDeleted.
 - Dates are UTC. A YYYY-MM-DD range covers whole UTC days.`
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const
@@ -139,7 +140,7 @@ export const createSpendyMcpServer = (db: Firestore, uid: string) => {
       amount: z.number().positive().optional(),
       description: z.string().optional(),
       categoryId: z.string().optional(),
-      date: day.optional()
+      date: z.string().optional().describe('YYYY-MM-DD, or a full ISO 8601 date-time with a time zone to set the exact time')
     },
     annotations: OVERWRITE
   }, ({ expenseId, ...changes }) => run(() => updateExpense(db, uid, expenseId, changes)))

@@ -2,6 +2,12 @@ import type { Firestore } from 'firebase-admin/firestore'
 
 type Data = Record<string, unknown>
 
+// The Admin SDK refuses undefined values unless told to ignore them.
+const rejectUndefined = (data: Data) => {
+  const field = Object.keys(data).find(key => data[key] === undefined)
+  if (field) throw new Error(`Cannot use "undefined" as a Firestore value (found in field "${field}")`)
+}
+
 // An in-memory stand-in for the parts of the Admin SDK's Firestore the server
 // uses: equality `where` queries, document get/set/update/delete, getAll and
 // atomic batches. `commits` counts batch commits.
@@ -23,8 +29,12 @@ export const createFakeFirestore = (seed: Record<string, Record<string, Data>> =
       id,
       path: `${name}/${id}`,
       get: async () => snapshot(ref),
-      set: async (data: Data) => { docsOf(name).set(id, { ...data }) },
+      set: async (data: Data) => {
+        rejectUndefined(data)
+        docsOf(name).set(id, { ...data })
+      },
       update: async (data: Data) => {
+        rejectUndefined(data)
         const current = docsOf(name).get(id)
         if (!current) throw new Error(`NOT_FOUND: ${name}/${id}`)
         docsOf(name).set(id, { ...current, ...data })
@@ -64,7 +74,10 @@ export const createFakeFirestore = (seed: Record<string, Record<string, Data>> =
     batch: () => {
       const ops: [Ref, Data][] = []
       return {
-        update: (ref: Ref, data: Data) => { ops.push([ref, data]) },
+        update: (ref: Ref, data: Data) => {
+          rejectUndefined(data)
+          ops.push([ref, data])
+        },
         commit: async () => {
           if (ops.length > 500) throw new Error('Batch too large')
           // Validate first so a failing batch writes nothing, like Firestore.

@@ -95,6 +95,15 @@ describe('Spendy MCP server', () => {
     expect(categories.json.map((cat: { id: string }) => cat.id)).toEqual(['fun'])
   })
 
+  it('accepts the date it returned, so a date change can be undone', async () => {
+    const c = await connect(seed())
+
+    const changed = await call(c, 'update_expense', { expenseId: 'e2', date: '2026-11-06' })
+    const undone = await call(c, 'update_expense', { expenseId: 'e2', date: changed.json.before.date })
+
+    expect(undone.json.after.date).toBe('2026-11-05T20:00:00.000Z')
+  })
+
   it('returns a readable tool error for bad input', async () => {
     const fake = seed()
     const c = await connect(fake)

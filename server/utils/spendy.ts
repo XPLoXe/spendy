@@ -141,8 +141,34 @@ const parseBound = (value: string, end: boolean) => {
   return date
 }
 
+// An expense's date: a YYYY-MM-DD day, or the full ISO date-time this server
+// reports, so that writing back an expense's previous date restores it exactly.
+const parseExpenseDate = (value: string) => {
+  const dateTime = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.exec(value)
+  if (!dateTime) {
+    return dayToDate(value)
+  }
+  dayToDate(dateTime[1]!)
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    throw new SpendyError(`"${value}" is not a valid date.`)
+  }
+  return date
+}
+
 const inRange = (date: Date, from?: string, to?: string) =>
   (!from || date >= parseBound(from, false)) && (!to || date <= parseBound(to, true))
+
+// The given category ids that no longer exist. The app can delete a category that
+// still has expenses, and an expense moved out of one cannot be moved back.
+const deletedCategories = async (db: Firestore, uid: string, ids: unknown[]) => {
+  const wanted = [...new Set(ids)].filter((id): id is string => typeof id === 'string' && !!id)
+  if (!wanted.length) {
+    return new Set<unknown>()
+  }
+  const snapshots = await db.getAll(...wanted.map(id => db.collection('categories').doc(id)))
+  return new Set<unknown>(snapshots.filter(s => s.data()?.userId !== uid).map(s => s.id))
+}
 
 const commitInBatches = async (db: Firestore, writes: [DocumentReference, DocumentData][]) => {
   for (let i = 0; i < writes.length; i += MAX_BATCH) {
@@ -303,7 +329,8 @@ export const updateCategory = async (
 
   const now = new Date()
   const name = update.name ?? category.name
-  const color = update.color ?? category.color
+  // Older categories may have no colour, and Firestore rejects undefined.
+  const color = update.color || category.color || DEFAULT_CATEGORY_COLOR
   const expenses = (await ownedRows(db, 'expenses', uid)).filter(e => e.categoryId === id)
 
   await commitInBatches(db, [
@@ -316,7 +343,7 @@ export const updateCategory = async (
 
   return {
     before: categoryView(category),
-    after: categoryView({ ...category, name, color }),
+    after: categoryView({ ...category, ...update }),
     expensesUpdated: expenses.length
   }
 }
@@ -342,12 +369,13 @@ export const moveExpenses = async (db: Firestore, uid: string, expenseIds: strin
   }
 
   const toMove = snapshots.filter(s => s.data()!.categoryId !== categoryId)
+  const deleted = await deletedCategories(db, uid, toMove.map(s => s.data()!.categoryId))
   const batch = db.batch()
   const now = new Date()
   toMove.forEach(s => batch.update(s.ref, {
     categoryId,
     categoryName: category.name,
-    categoryColor: category.color,
+    categoryColor: category.color || DEFAULT_CATEGORY_COLOR,
     updatedAt: now
   }))
   if (toMove.length) {
@@ -360,7 +388,8 @@ export const moveExpenses = async (db: Firestore, uid: string, expenseIds: strin
       id: s.id,
       description: s.data()!.description,
       fromCategoryId: s.data()!.categoryId,
-      fromCategoryName: s.data()!.categoryName
+      fromCategoryName: s.data()!.categoryName,
+      ...(deleted.has(s.data()!.categoryId) && { fromCategoryDeleted: true })
     })),
     alreadyInCategory: ids.length - toMove.length
   }
@@ -397,6 +426,7 @@ export const updateExpense = async (
 ) => {
   const expense = await ownedRow(db, 'expenses', uid, id, 'expense')
   const update: DocumentData = {}
+  let leavesDeletedCategory = false
 
   if (changes.amount !== undefined) {
     update.amount = checkAmount(changes.amount)
@@ -405,13 +435,15 @@ export const updateExpense = async (
     update.description = checkDescription(changes.description)
   }
   if (changes.date !== undefined) {
-    update.createdAt = dayToDate(changes.date)
+    update.createdAt = parseExpenseDate(changes.date)
   }
   if (changes.categoryId !== undefined) {
     const category = await ownedCategory(db, uid, changes.categoryId)
     update.categoryId = category.id
     update.categoryName = category.name
-    update.categoryColor = category.color
+    update.categoryColor = category.color || DEFAULT_CATEGORY_COLOR
+    leavesDeletedCategory = expense.categoryId !== category.id &&
+      (await deletedCategories(db, uid, [expense.categoryId])).size > 0
   }
   if (!Object.keys(update).length) {
     throw new SpendyError('Nothing to change: pass amount, description, date or categoryId.')
@@ -420,7 +452,7 @@ export const updateExpense = async (
   await db.collection('expenses').doc(id).update({ ...update, updatedAt: new Date() })
 
   return {
-    before: expenseView(expense),
+    before: { ...expenseView(expense), ...(leavesDeletedCategory && { categoryDeleted: true }) },
     after: expenseView({ ...expense, ...update })
   }
 }

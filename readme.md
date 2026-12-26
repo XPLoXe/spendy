@@ -148,8 +148,9 @@ Spendy serves an [MCP](https://modelcontextprotocol.io) endpoint at `/mcp`.
 
 Tools: `list_categories`, `search_expenses`, `get_spending_summary`, `get_wallet`,
 `create_category`, `update_category`, `move_expenses`, `create_expense`,
-`update_expense`. There is no delete tool. Writes return the previous values,
-so Claude can undo a change.
+`update_expense`. There is no delete tool. Updates and moves return the previous
+values, so Claude can undo a change. The exception is moving an expense out of a
+category you have since deleted: it cannot be moved back.
 
 Tokens are stored as SHA-256 hashes. Revoke one from the Claude tab and Claude
 loses access straight away. The server needs `FIREBASE_SERVICE_ACCOUNT` (see
