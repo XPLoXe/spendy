@@ -10,7 +10,7 @@
       <CategoryManager />
     </template>
     <template #claude>
-      <ClaudeConnect />
+      <ClaudeConnect :active="activeTab === 'claude'" />
     </template>
   </UiTabs>
 </template>

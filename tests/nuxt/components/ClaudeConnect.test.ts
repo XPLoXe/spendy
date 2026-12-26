@@ -26,8 +26,11 @@ mockComponent('UModal', async () => (await import('../helpers/stubs')).ModalStub
 const LAPTOP: ApiToken = { id: 'h1', name: 'Laptop', createdAt: '2026-11-01T10:00:00.000Z', lastUsedAt: null }
 const DESKTOP: ApiToken = { id: 'h2', name: 'Desktop', createdAt: '2026-10-01T10:00:00.000Z', lastUsedAt: '2026-11-02T10:00:00.000Z' }
 
+let mounted: { unmount: () => void } | undefined
+
 const mountPanel = async () => {
   const wrapper = await mountSuspended(ClaudeConnect)
+  mounted = wrapper
   await flushPromises()
   return wrapper
 }
@@ -48,6 +51,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // It listens to window, so a panel left mounted would answer the next test.
+  mounted?.unmount()
+  mounted = undefined
   vi.restoreAllMocks()
 })
 
@@ -147,5 +153,65 @@ describe('ClaudeConnect', () => {
     const wrapper = await mountPanel()
 
     expect(wrapper.find('[role="alert"]').text()).toContain('Could not load your tokens.')
+  })
+  describe('keeping "last used" up to date', () => {
+    const USED = { ...LAPTOP, lastUsedAt: '2026-11-03T10:00:00.000Z' }
+
+    it('refreshes when its tab is opened', async () => {
+      const wrapper = await mountPanel()
+      expect(wrapper.text()).toContain('Never used')
+
+      mocks.listTokens.mockResolvedValue([USED])
+      await wrapper.setProps({ active: true })
+      await flushPromises()
+
+      expect(wrapper.text()).not.toContain('Never used')
+    })
+
+    it('refreshes on returning to the window, only while its tab is open', async () => {
+      const wrapper = await mountPanel()
+
+      window.dispatchEvent(new Event('focus'))
+      expect(mocks.listTokens).toHaveBeenCalledTimes(1)
+
+      await wrapper.setProps({ active: true })
+      await flushPromises()
+      mocks.listTokens.mockResolvedValue([USED])
+      window.dispatchEvent(new Event('focus'))
+      await flushPromises()
+
+      expect(wrapper.text()).not.toContain('Never used')
+
+      const calls = mocks.listTokens.mock.calls.length
+      wrapper.unmount()
+      window.dispatchEvent(new Event('focus'))
+      expect(mocks.listTokens).toHaveBeenCalledTimes(calls)
+    })
+
+    it('keeps the list and stays quiet when a refresh fails', async () => {
+      const wrapper = await mountPanel()
+
+      mocks.listTokens.mockRejectedValue(new Error('offline'))
+      await wrapper.setProps({ active: true })
+      await flushPromises()
+
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.findAll('.token-item')).toHaveLength(2)
+    })
+
+    it('ignores a slow refresh that a newer one has overtaken', async () => {
+      const wrapper = await mountPanel()
+      let finish!: (tokens: ApiToken[]) => void
+      mocks.listTokens.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+      await wrapper.setProps({ active: true })
+
+      mocks.listTokens.mockResolvedValue([DESKTOP])
+      window.dispatchEvent(new Event('focus'))
+      await flushPromises()
+      finish([LAPTOP, DESKTOP])
+      await flushPromises()
+
+      expect(wrapper.findAll('.token-item')).toHaveLength(1)
+    })
   })
 })

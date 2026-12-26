@@ -129,6 +129,9 @@
 <script setup lang="ts">
 import type { ApiToken, NewApiToken } from '~/types'
 
+// Whether its tab is the open one: the panel stays mounted behind the others.
+const props = defineProps<{ active?: boolean }>()
+
 const { user } = useAuth()
 const { listTokens, createToken, revokeToken } = useApiTokens()
 
@@ -154,14 +157,23 @@ const messageOf = (caught: unknown, fallback: string) => {
   return data?.statusCode === 400 && data.data?.statusMessage ? data.data.statusMessage : fallback
 }
 
-const load = async () => {
+// Only the latest request counts, so a slow one can't bring back a revoked token.
+let latestLoad = 0
+
+const load = async ({ quiet = false } = {}) => {
+  const current = ++latestLoad
   try {
-    tokens.value = await listTokens()
+    const list = await listTokens()
+    if (current !== latestLoad) return
+    tokens.value = list
     loaded.value = true
   } catch (caught) {
+    if (current !== latestLoad) return
     // eslint-disable-next-line no-console
     console.error('Error loading tokens:', caught)
-    error.value = 'Could not load your tokens.'
+    if (!quiet) {
+      error.value = 'Could not load your tokens.'
+    }
   }
 }
 
@@ -217,6 +229,18 @@ watch(user, (current) => {
     void load()
   }
 }, { immediate: true })
+
+// "Last used" changes outside this page, so catch up when the tab is opened and
+// when the user comes back to the window, say from the terminal.
+const refresh = () => {
+  if (props.active && user.value) {
+    void load({ quiet: true })
+  }
+}
+
+watch(() => props.active, refresh)
+onMounted(() => window.addEventListener('focus', refresh))
+onUnmounted(() => window.removeEventListener('focus', refresh))
 </script>
 
 <style scoped>
