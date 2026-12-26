@@ -10,9 +10,9 @@ import { createSpendyMcpServer } from '../utils/mcpServer'
 export default defineEventHandler(async (event) => {
   const db = adminDb()
   const token = bearerToken(getHeader(event, 'authorization'))
-  const uid = token ? await resolveToken(db, token) : null
+  const access = token ? await resolveToken(db, token) : null
 
-  if (!uid) {
+  if (!access) {
     setResponseHeader(event, 'WWW-Authenticate', 'Bearer realm="spendy"')
     throw createError({ statusCode: 401, statusMessage: 'Missing or revoked Spendy access token' })
   }
@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
   }
 
-  const server = createSpendyMcpServer(db, uid)
+  const server = createSpendyMcpServer(db, access.uid, access.timeZone)
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true

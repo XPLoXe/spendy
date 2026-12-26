@@ -5,6 +5,6 @@ import { asBadRequest, requireUser } from '../../utils/requireUser'
 
 export default defineEventHandler(async (event) => {
   const uid = await requireUser(event)
-  const body = await readBody<{ name?: unknown } | undefined>(event)
-  return createToken(adminDb(), uid, body?.name).catch(asBadRequest)
+  const body = await readBody<{ name?: unknown, timeZone?: unknown } | undefined>(event)
+  return createToken(adminDb(), uid, body?.name, body?.timeZone).catch(asBadRequest)
 })

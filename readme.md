@@ -152,6 +152,9 @@ Tools: `list_categories`, `search_expenses`, `get_spending_summary`, `get_wallet
 values, so Claude can undo a change. The exception is moving an expense out of a
 category you have since deleted: it cannot be moved back.
 
+`get_wallet` counts the month in the time zone your browser had when you created
+the token, so it matches the wallet card. If you move, create a new token.
+
 Tokens are stored as SHA-256 hashes. Revoke one from the Claude tab and Claude
 loses access straight away. The server needs `FIREBASE_SERVICE_ACCOUNT` (see
 `env.example`).

@@ -127,13 +127,28 @@ describe('reads', () => {
   it('reports the wallet like the wallet card', async () => {
     const { db } = seed()
 
-    expect(await getWallet(db, 'u1', new Date('2026-11-30T12:00:00Z'))).toEqual({
+    expect(await getWallet(db, 'u1', 'UTC', new Date('2026-11-30T12:00:00Z'))).toEqual({
       balance: 1000,
       month: '2026-11',
+      timeZone: 'UTC',
       monthSpent: 42.5,
       remaining: 957.5
     })
-    expect(await getWallet(db, 'nobody', new Date('2026-11-30T12:00:00Z'))).toMatchObject({ balance: null, remaining: null })
+    expect(await getWallet(db, 'nobody', 'UTC', new Date('2026-11-30T12:00:00Z'))).toMatchObject({ balance: null, remaining: null })
+  })
+
+  it('counts the wallet month in the user\'s time zone', async () => {
+    const { db } = createFakeFirestore({
+      expenses: {
+        a: { amount: 5, userId: 'u1', createdAt: ts('2026-11-30T22:59:00Z') },
+        b: { amount: 7, userId: 'u1', createdAt: ts('2026-11-30T23:30:00Z') }
+      }
+    })
+    const now = new Date('2026-11-30T23:45:00Z')
+
+    // Already December in Madrid, still November in New York.
+    expect(await getWallet(db, 'u1', 'Europe/Madrid', now)).toMatchObject({ month: '2026-12', monthSpent: 7 })
+    expect(await getWallet(db, 'u1', 'America/New_York', now)).toMatchObject({ month: '2026-11', monthSpent: 12 })
   })
 })
 

@@ -40,7 +40,17 @@ describe('tokens', () => {
 
     expect(created).toMatchObject({ name: 'Laptop', lastUsedAt: null, id: hashToken(created.token) })
     expect(JSON.stringify(fake.all('apiTokens'))).not.toContain(created.token)
-    expect(await resolveToken(fake.db, created.token)).toBe('u1')
+    expect(await resolveToken(fake.db, created.token)).toEqual({ uid: 'u1', timeZone: 'UTC' })
+  })
+
+  it('remembers the time zone, ignoring one that does not exist', async () => {
+    const fake = createFakeFirestore()
+    const zoneOf = async (timeZone: unknown) =>
+      (await resolveToken(fake.db, (await createToken(fake.db, 'u1', 'Laptop', timeZone)).token))!.timeZone
+
+    expect(await zoneOf('Europe/Madrid')).toBe('Europe/Madrid')
+    expect(await zoneOf('Mars/Base')).toBe('UTC')
+    expect(await zoneOf({})).toBe('UTC')
   })
 
   it('names a token "Claude" when no name is given', async () => {
@@ -109,6 +119,6 @@ describe('tokens', () => {
     const theirs = await createToken(fake.db, 'u2', 'Theirs')
 
     await expect(revokeToken(fake.db, 'u1', theirs.id)).rejects.toThrow('Token not found.')
-    expect(await resolveToken(fake.db, theirs.token)).toBe('u2')
+    expect(await resolveToken(fake.db, theirs.token)).toMatchObject({ uid: 'u2' })
   })
 })

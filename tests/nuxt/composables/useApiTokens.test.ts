@@ -41,7 +41,7 @@ describe('useApiTokens', () => {
     await useApiTokens().createToken('Laptop')
 
     expect(mocks.requests).toEqual([
-      { method: 'POST', auth: 'Bearer id-token', body: { name: 'Laptop' } }
+      { method: 'POST', auth: 'Bearer id-token', body: { name: 'Laptop', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } }
     ])
   })
 

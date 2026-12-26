@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { DocumentData, Firestore } from 'firebase-admin/firestore'
-import { SpendyError, toDate } from './spendy'
+import { SpendyError, checkTimeZone, toDate } from './spendy'
 
 // Personal access tokens for the MCP endpoint. Only a SHA-256 hash of each
 // token is stored, as the document id, so a leaked database does not leak
@@ -48,8 +48,9 @@ export const listTokens = async (db: Firestore, uid: string) => {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
-// Returns the plain token. It is not stored, so this is the only chance to see it.
-export const createToken = async (db: Firestore, uid: string, rawName: unknown) => {
+// Returns the plain token. It is not stored, so this is the only chance to see
+// it. The browser's time zone is stored, since MCP requests don't carry one.
+export const createToken = async (db: Firestore, uid: string, rawName: unknown, timeZone?: unknown) => {
   const name = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : 'Claude'
   if (name.length > MAX_TOKEN_NAME_LENGTH) {
     throw new SpendyError(`Token names can be at most ${MAX_TOKEN_NAME_LENGTH} characters.`)
@@ -63,7 +64,13 @@ export const createToken = async (db: Firestore, uid: string, rawName: unknown) 
   const token = generateToken()
   const id = hashToken(token)
   const createdAt = new Date()
-  await db.collection(TOKENS_COLLECTION).doc(id).set({ userId: uid, name, createdAt, lastUsedAt: null })
+  await db.collection(TOKENS_COLLECTION).doc(id).set({
+    userId: uid,
+    name,
+    createdAt,
+    lastUsedAt: null,
+    timeZone: checkTimeZone(timeZone)
+  })
 
   return { ...toInfo(id, { name, createdAt }), token }
 }
@@ -77,7 +84,7 @@ export const revokeToken = async (db: Firestore, uid: string, id: string) => {
   await ref.delete()
 }
 
-// The uid a token belongs to, or null if it is malformed, unknown or revoked.
+// The uid a token belongs to and its time zone, or null if it is malformed, unknown or revoked.
 export const resolveToken = async (db: Firestore, token: string, now = new Date()) => {
   if (!TOKEN_PATTERN.test(token)) {
     return null
@@ -95,5 +102,5 @@ export const resolveToken = async (db: Firestore, token: string, now = new Date(
     await ref.update({ lastUsedAt: now })
   }
 
-  return data.userId as string
+  return { uid: data.userId as string, timeZone: checkTimeZone(data.timeZone) }
 }

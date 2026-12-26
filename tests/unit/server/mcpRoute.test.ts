@@ -67,6 +67,15 @@ describe('POST /mcp', () => {
     expect(JSON.parse(body.result.content[0].text).expenses.map((e: { id: string }) => e.id)).toEqual(['e1'])
   })
 
+  it('gives the wallet in the token\'s time zone', async () => {
+    token = (await createToken(mocks.db as Parameters<typeof createToken>[0], 'u1', 'Test', 'Asia/Tokyo')).token
+
+    const response = await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'get_wallet', arguments: {} } })
+
+    const body = await response.json()
+    expect(JSON.parse(body.result.content[0].text).timeZone).toBe('Asia/Tokyo')
+  })
+
   it('refuses a request without a valid token', async () => {
     for (const auth of [null, 'Bearer spendy_wrong', 'Basic abc']) {
       const response = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, auth)

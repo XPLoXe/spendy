@@ -16,7 +16,11 @@ export const useApiTokens = () => {
     $fetch<ApiToken[]>('/api/tokens', { headers: await headers() })
 
   const createToken = async (name: string) =>
-    $fetch<NewApiToken>('/api/tokens', { method: 'POST', body: { name }, headers: await headers() })
+    $fetch<NewApiToken>('/api/tokens', {
+      method: 'POST',
+      body: { name, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      headers: await headers()
+    })
 
   const revokeToken = async (id: string) =>
     $fetch(`/api/tokens/${encodeURIComponent(id)}`, { method: 'DELETE', headers: await headers() })

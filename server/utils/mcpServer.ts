@@ -23,7 +23,7 @@ const INSTRUCTIONS = `Spendy is a personal expense tracker. Each expense has an 
 - Before changing more than a few expenses, show the user what will change and wait for their go-ahead.
 - Nothing can be deleted through this server. Updates and moves return the previous values, so a mistake can be undone by writing them back. To undo a date change, pass the previous date exactly as returned.
 - An expense may belong to a category that has since been deleted (its categoryId is missing from list_categories). It cannot be moved back there, so warn the user before moving it. Results flag these with fromCategoryDeleted or categoryDeleted.
-- Dates are UTC. A YYYY-MM-DD range covers whole UTC days.`
+- Dates are UTC. A YYYY-MM-DD range covers whole UTC days. The exception is get_wallet, whose month follows the time zone it returns.`
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const
 const ADD = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const
@@ -47,7 +47,7 @@ const run = async (work: () => Promise<unknown>): Promise<CallToolResult> => {
 }
 
 // One MCP server per request, bound to the user the access token belongs to.
-export const createSpendyMcpServer = (db: Firestore, uid: string) => {
+export const createSpendyMcpServer = (db: Firestore, uid: string, timeZone = 'UTC') => {
   const server = new McpServer({ name: 'spendy', version: '1.0.0' }, { instructions: INSTRUCTIONS })
 
   server.registerTool('list_categories', {
@@ -87,7 +87,7 @@ export const createSpendyMcpServer = (db: Firestore, uid: string) => {
     title: 'Wallet',
     description: 'Wallet balance, spending this month and what remains, as shown on the wallet card.',
     annotations: READ
-  }, () => run(() => getWallet(db, uid)))
+  }, () => run(() => getWallet(db, uid, timeZone)))
 
   server.registerTool('create_category', {
     title: 'Create category',

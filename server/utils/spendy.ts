@@ -261,22 +261,46 @@ export const spendingSummary = async (
   }
 }
 
-// Same figures as the wallet card: remaining = balance - spent this month.
-export const getWallet = async (db: Firestore, uid: string, now = new Date()) => {
+// The time zone if the runtime knows it, otherwise UTC.
+export const checkTimeZone = (timeZone: unknown) => {
+  try {
+    if (typeof timeZone === 'string' && timeZone) {
+      return new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone
+    }
+  } catch {
+    // Unknown zone.
+  }
+  return 'UTC'
+}
+
+// The YYYY-MM a moment falls in, in a time zone.
+const monthFormatter = (timeZone: string) => {
+  const format = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit' })
+  return (date: Date) => {
+    const parts = Object.fromEntries(format.formatToParts(date).map(p => [p.type, p.value]))
+    return `${parts.year}-${parts.month}`
+  }
+}
+
+// Same figures as the wallet card: remaining = balance - spent this month,
+// where the month is the user's own rather than UTC's.
+export const getWallet = async (db: Firestore, uid: string, timeZone = 'UTC', now = new Date()) => {
   const [wallets, expenses] = await Promise.all([
     ownedRows(db, 'wallets', uid),
     ownedRows(db, 'expenses', uid)
   ])
 
-  const month = now.toISOString().slice(0, 7)
+  const monthOf = monthFormatter(timeZone)
+  const month = monthOf(now)
   const monthSpent = round2(expenses
-    .filter(e => toDate(e.createdAt).toISOString().slice(0, 7) === month)
+    .filter(e => monthOf(toDate(e.createdAt)) === month)
     .reduce((sum, e) => sum + (e.amount || 0), 0))
   const balance = wallets[0]?.balance ?? null
 
   return {
     balance,
     month,
+    timeZone,
     monthSpent,
     remaining: balance === null ? null : round2(balance - monthSpent)
   }
