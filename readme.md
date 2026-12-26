@@ -156,6 +156,14 @@ Tokens are stored as SHA-256 hashes. Revoke one from the Claude tab and Claude
 loses access straight away. The server needs `FIREBASE_SERVICE_ACCOUNT` (see
 `env.example`).
 
+## Testing on staging
+
+The `staging` branch is served at https://spendy.staging.alebocchicchio.com. To
+test there without a Google account, open `/test-login` and enter the value of
+`TEST_LOGIN_SECRET`. It signs you in as `staging-test-user`, an ordinary user with
+its own data. It is switched off everywhere except Vercel Preview deployments that
+have the secret set (see `env.example`).
+
 ## Development
 
 ### Available Scripts
