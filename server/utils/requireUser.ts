@@ -11,9 +11,16 @@ export const requireUser = async (event: H3Event) => {
     throw createError({ statusCode: 401, statusMessage: 'Sign in required' })
   }
 
+  // Outside the try: a missing or broken service account is the server's
+  // fault, so it must surface as a logged 500, not as "Sign in required".
+  const auth = adminAuth()
+
   try {
-    return (await adminAuth().verifyIdToken(idToken)).uid
-  } catch {
+    return (await auth.verifyIdToken(idToken)).uid
+  } catch (error) {
+    // Logged because a key for the wrong Firebase project also ends up here.
+    // eslint-disable-next-line no-console
+    console.warn('Refused a Firebase ID token:', error instanceof Error ? error.message : error)
     throw createError({ statusCode: 401, statusMessage: 'Sign in required' })
   }
 }

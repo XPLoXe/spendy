@@ -15,7 +15,15 @@ const adminApp = (): App => {
     throw new Error('FIREBASE_SERVICE_ACCOUNT is not set. See env.example.')
   }
 
-  return initializeApp({ credential: cert(JSON.parse(raw)) })
+  let serviceAccount
+  try {
+    serviceAccount = JSON.parse(raw)
+  } catch {
+    // Not the parser's own message, which quotes part of the key.
+    throw new Error('FIREBASE_SERVICE_ACCOUNT is not valid JSON. Paste the whole key file, without quotes around it.')
+  }
+
+  return initializeApp({ credential: cert(serviceAccount) })
 }
 
 export const adminDb = () => getFirestore(adminApp())
