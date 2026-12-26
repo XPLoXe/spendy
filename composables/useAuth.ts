@@ -1,4 +1,5 @@
 import {
+  signInWithCustomToken,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
@@ -227,6 +228,23 @@ export const useAuth = () => {
     }
   }
 
+  // Staging and localhost only: the server refuses everywhere else.
+  const signInAsTester = async () => {
+    error.value = null
+    signingIn.value = true
+
+    try {
+      const auth = requireAuth()
+      const { token } = await $fetch<{ token: string }>('/api/test-login', { method: 'POST' })
+      await signInWithCustomToken(auth, token)
+    } catch (caught) {
+      console.error('Error signing in as the tester:', caught)
+      error.value = 'Could not sign in as the tester.'
+    } finally {
+      signingIn.value = false
+    }
+  }
+
   const logout = async () => {
     error.value = null
     forgetRedirectPending()
@@ -302,6 +320,7 @@ export const useAuth = () => {
     signingIn: readonly(signingIn),
     error: readonly(error),
     signInWithGoogle,
+    signInAsTester,
     logout
   }
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, toWebHandler } from 'h3'
-import { TEST_USER_UID } from '../../../server/utils/testLogin'
+import { TEST_USER_UID, isTestLoginEnabled } from '~/utils/testLogin'
 
 const mocks = vi.hoisted(() => ({ createCustomToken: vi.fn() }))
 
@@ -11,28 +11,43 @@ vi.mock('../../../server/utils/firebaseAdmin', () => ({
 const { default: handler } = await import('../../../server/api/test-login.post')
 const send = toWebHandler(createApp().use('/api/test-login', handler))
 
-const SECRET = 's'.repeat(40)
-
-const login = (body: unknown = { secret: SECRET }) =>
+const login = (body?: unknown) =>
   send(new Request('http://localhost/api/test-login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body)
+    body: JSON.stringify(body ?? {})
   }))
 
 beforeEach(() => {
   mocks.createCustomToken.mockReset().mockResolvedValue('custom-token')
   vi.stubEnv('VERCEL_ENV', 'preview')
-  vi.stubEnv('TEST_LOGIN_SECRET', SECRET)
+  vi.stubEnv('TEST_LOGIN_SECRET', 'secret')
 })
 
 afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+describe('isTestLoginEnabled', () => {
+  const on = { TEST_LOGIN_SECRET: 'secret' }
+
+  it.each([
+    ['staging', { ...on, VERCEL_ENV: 'preview' }, false, true],
+    ['localhost', on, true, true],
+    ['production', { ...on, VERCEL_ENV: 'production' }, false, false],
+    ['production, even in a dev build', { ...on, VERCEL_ENV: 'production' }, true, false],
+    ['a production build outside Vercel', on, false, false],
+    ['a preview without the secret', { VERCEL_ENV: 'preview' }, false, false],
+    ['a preview with a blank secret', { VERCEL_ENV: 'preview', TEST_LOGIN_SECRET: ' ' }, false, false],
+    ['localhost without the secret', {}, true, false]
+  ])('%s', (_, env, isDev, expected) => {
+    expect(isTestLoginEnabled(env, isDev)).toBe(expected)
+  })
+})
+
 describe('POST /api/test-login', () => {
-  it('signs in only the test user, given the secret', async () => {
-    const response = await login()
+  it('signs in the test user, whoever the caller asks for', async () => {
+    const response = await login({ uid: 'someone-else' })
 
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ token: 'custom-token' })
@@ -40,34 +55,14 @@ describe('POST /api/test-login', () => {
     expect(mocks.createCustomToken.mock.calls).toEqual([[TEST_USER_UID]])
   })
 
-  it('ignores any user the caller asks for', async () => {
-    await login({ secret: SECRET, uid: 'someone-else' })
-
-    expect(mocks.createCustomToken.mock.calls).toEqual([[TEST_USER_UID]])
-  })
-
-  it.each(['production', 'development', undefined])('does not exist when VERCEL_ENV is %s, even with the right secret', async (env) => {
-    vi.stubEnv('VERCEL_ENV', env)
-
+  it('does not exist in production, or without the secret', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production')
     expect((await login()).status).toBe(404)
+
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    vi.stubEnv('TEST_LOGIN_SECRET', undefined)
+    expect((await login()).status).toBe(404)
+
     expect(mocks.createCustomToken).not.toHaveBeenCalled()
-  })
-
-  it.each([undefined, '', '   ', 'too-short'])('does not exist when the configured secret is %j', async (secret) => {
-    vi.stubEnv('TEST_LOGIN_SECRET', secret)
-
-    expect((await login({ secret })).status).toBe(404)
-    expect(mocks.createCustomToken).not.toHaveBeenCalled()
-  })
-
-  it.each([{ secret: 'x'.repeat(40) }, { secret: '' }, { secret: [SECRET] }, { secret: null }, {}])('refuses %j', async (body) => {
-    expect((await login(body)).status).toBe(401)
-    expect(mocks.createCustomToken).not.toHaveBeenCalled()
-  })
-
-  it('tolerates whitespace pasted around the secret', async () => {
-    vi.stubEnv('TEST_LOGIN_SECRET', `${SECRET}\n`)
-
-    expect((await login({ secret: ` ${SECRET}\r\n` })).status).toBe(200)
   })
 })

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
+import { createError } from 'h3'
 import { defineComponent, h, isReactive } from 'vue'
 import * as firebaseAuth from 'firebase/auth'
 import { useAuth } from '~/composables/useAuth'
@@ -14,6 +15,7 @@ mockNuxtImport('useNuxtApp', original => () => new Proxy(original(), {
 
 vi.mock('firebase/auth', () => ({
   GoogleAuthProvider: vi.fn(function GoogleAuthProvider () {}),
+  signInWithCustomToken: vi.fn(),
   signInWithPopup: vi.fn(),
   signInWithRedirect: vi.fn(),
   getRedirectResult: vi.fn(),
@@ -340,5 +342,34 @@ describe('useAuth', () => {
 
       expect(error.value).toBe('Could not sign you out. Please try again.')
     })
+  })
+})
+
+describe('signing in as the tester', () => {
+  it('signs in with the token the server returns', async () => {
+    registerEndpoint('/api/test-login', { method: 'POST', handler: () => ({ token: 'tester-token' }) })
+    const auth = await mountAuth()
+
+    await auth.signInAsTester()
+
+    expect(firebaseAuth.signInWithCustomToken).toHaveBeenCalledWith(mocks.auth, 'tester-token')
+    expect(auth.error.value).toBeNull()
+    expect(auth.signingIn.value).toBe(false)
+  })
+
+  it('says so when the server refuses', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(firebaseAuth.signInWithCustomToken).mockClear()
+    registerEndpoint('/api/test-login', {
+      method: 'POST',
+      handler: () => { throw createError({ statusCode: 404 }) }
+    })
+    const auth = await mountAuth()
+
+    await auth.signInAsTester()
+
+    expect(firebaseAuth.signInWithCustomToken).not.toHaveBeenCalled()
+    expect(auth.error.value).toBe('Could not sign in as the tester.')
+    expect(auth.signingIn.value).toBe(false)
   })
 })
