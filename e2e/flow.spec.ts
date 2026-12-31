@@ -134,6 +134,15 @@ test('wallet, expenses, categories and stats work end to end', async ({ page, th
       await screenshot(page, 'dashboard')
     })
 
+    await test.step('the navbar and footer link to the other apps', async () => {
+      const multisavings = 'https://multisavings.alebocchicchio.com'
+      const nav = page.getByRole('banner').getByRole('navigation')
+      await expect(nav.getByRole('link')).toHaveText(['Home', 'Spendy', 'Multisavings'])
+      await expect(nav.getByRole('link', { name: 'Multisavings' })).toHaveAttribute('href', multisavings)
+      await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Multisavings' }))
+        .toHaveAttribute('href', multisavings)
+    })
+
     await test.step('a category can be created', async () => {
       await tab(page, 'Categories').click()
       await page.getByRole('button', { name: 'Add Category' }).click()
